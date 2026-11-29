@@ -15,9 +15,17 @@ final class Shell {
         Process process = null;
         try {
             List<String> argv = new ArrayList<String>();
-            argv.add("/system/bin/sh");
-            argv.add("-c");
-            argv.add(command);
+            if (Root.available()) {
+                // Rooted builds get a real shell: su -c keeps the operator path
+                // identical to a Termux-style linux shell instead of the toybox shim.
+                argv.add("/system/bin/su");
+                argv.add("-c");
+                argv.add(command);
+            } else {
+                argv.add("/system/bin/sh");
+                argv.add("-c");
+                argv.add(command);
+            }
             ProcessBuilder builder = new ProcessBuilder(argv);
             builder.redirectErrorStream(true);
             process = builder.start();

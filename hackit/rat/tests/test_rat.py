@@ -548,3 +548,12 @@ def test_installer_arms_secure_settings(tmp_path):
         assert "set-active-admin" in body, name
         assert "GET_USAGE_STATS" in body, name
         assert "enabled_accessibility_services" in body, name
+
+
+def test_inject_resolves_outside_carrier(tmp_path):
+    from hackit.rat import menu
+
+    carrier = tmp_path / "outside-carrier.jpg"
+    carrier.write_bytes(b"<svg xmlns='http://www.w3.org/2000/svg'/>")
+    assert menu._resolve_carrier(str(carrier)) == str(carrier)
+    assert menu._resolve_carrier("nope.jpg") is None

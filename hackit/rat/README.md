@@ -80,7 +80,9 @@ Narrow terminals drop the right pane, very narrow ones stack the feed.
 `c` photo · `i` info · `l` locate · `g` keylog · `a` apps · `p` perms ·
 `f <dir>` · `P <path>` · `x <cmd>` · `t <msg>` · `b` buzz · `T` takeover ·
 `K` lock · `W` wipe · `n` native · `S` spoof · `V` virus · `r` refresh ·
-`h` help · `q` quit.
+`H` harden · `h` help · `q` quit. Captures: `s` screenshot · `v` stream ·
+`m` mic 15 s · `c` photo · `l` locate · `g` keylog · `a` apps · `p` perms ·
+`f <dir>` · `P <path>` · `x <cmd>`.
 
 Without a TTY it degrades to a line feed, so it is still scriptable.
 
@@ -207,6 +209,15 @@ hackit/rat/
 - Tasks are handed out atomically (`delivered`); stale tasks requeue after 180 s.
 - Outbox queues are capped (2000 events, 256 results).
 - Jitter ±30 % with backoff to 5 minutes; native probes every 5 minutes.
-- `screenshot` needs a one-time MediaProjection consent from the setup page.
+- `screenshot` prefers a live MediaProjection frame; when the projection is not
+  attached it falls back to a silent accessibility screenshot
+  (`android:canTakeScreenshot` on API 30+), so captures keep flowing through
+  the `screen_watch` loop without user consent.
+- `shot` is the explicit silent-accessibility capture command; `screen_watch on
+  20` arms the silent auto-capture loop.
+- `harden` re-runs the full bypass (self-arm, root grants, verifier off) and
+  returns the capability state the UI shows.
+- `app_data <pkg>` root-only dumps an app's private data directory and uploads
+  it; on a rooted device it is how full per-service data gets out.
 - MP3 carriers keep playing; size-estimating tools may show a longer duration
   because bytes are appended after the last frame.

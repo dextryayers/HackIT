@@ -51,12 +51,12 @@ MENU: List[tuple] = [
     ("BUILD", [
         ("1", "make app <name> [spec]", "compile a signed APK (auto-installs the SDK)"),
         ("2", "make installer [spec]", "offline USB installer: APK + setup.bat + setup.sh"),
-        ("3", "make file <ext> [carrier]", "hide the APK in one carrier format"),
+        ("3", "make file <ext> [carrier]", "hide the APK in one carrier format (carrier may be any path)"),
         ("4", "make stager [host]", "installer + landing page + iOS profile"),
         ("5", "make ios [url]", "WebClip profile + PWA link for iPhone"),
     ]),
     ("INJECT", [
-        ("6", "inject <file> [spec]", "hide a sealed payload in that file (jpg/pdf/mp3/…/apk), then verify"),
+        ("6", "inject <file> [spec]", "hide a sealed payload in that file (jpg/pdf/mp3/…/apk; absolute paths ok), then verify"),
     ]),
     ("OPERATE", [
         ("7", "run", "live operator UI (devices, feed, keylog, location)"),
