@@ -43,12 +43,12 @@ HELP = [
     ("capture", "s screenshot · v stream on/off · m mic 15s · c photo"),
     ("intel", "i info · l fix · g keylog · a apps · u usage · w wifi · p perms"),
     ("files", "f <dir> list · P <path> pull"),
-    ("control", "x <cmd> shell · t <msg> toast · b buzz · T re-takeover · K lock · W wipe"),
+    ("control", "x <cmd> shell · t <msg> toast · b buzz · H harden · T re-takeover · K lock · W wipe"),
     ("native", "n native · n probe <kind> · n spoof-mac <iface> <mac> · S spoof · V virus"),
     ("session", "r refresh · h help · q quit (Ctrl-C also)"),
 ]
 
-FOOTER = "1-9 pick · s shot · m mic · c cam · g keylog · n native · S spoof · V virus · x shell · T takeover · h help · q quit"
+FOOTER = "1-9 pick · s shot · m mic · c cam · g keylog · n native · S spoof · V virus · H harden · T takeover · h help · q quit"
 
 
 class LiveUI:
@@ -65,6 +65,7 @@ class LiveUI:
         self.tasks: Dict[int, str] = {}
         self.seen_events: Dict[str, int] = {}
         self.seen_keys: Dict[str, int] = {}
+        self.caps: Dict[str, dict] = {}
         self.message = ""
         self.started = time.time()
         self.width = 100
@@ -133,6 +134,13 @@ class LiveUI:
                 if task.get("output"):
                     self.feed.append((time.strftime("%H:%M:%S"), "out:" + task["cmd"],
                                       session["label"][:14], term.trunc(str(task["output"]), 160)))
+                    if task["cmd"] == "perm_status" or task["cmd"] == "harden":
+                        try:
+                            parsed = json.loads(task["output"])
+                            if isinstance(parsed, dict):
+                                self.caps[session["sid"]] = parsed
+                        except (ValueError, TypeError):
+                            pass
 
     def queue(self, cmd: str, args: Optional[List[str]] = None) -> None:
         session = self.current()
@@ -243,7 +251,19 @@ class LiveUI:
                         f"  {term.Dim}x{term.RESET} shell  {term.Dim}V{term.RESET} virus")
             rows.append(f"{term.Dim}root{term.RESET} {session.get('rooted') or 0}"
                         f"  {term.Dim}native{term.RESET} {session.get('native') or '?'}")
-            rows.append(term.Dim + "c cam · m mic · s shot · v screen" + term.RESET)
+            caps = self.caps.get(session["sid"], {})
+            if caps:
+                def mark(key: str) -> str:
+                    return "+" if caps.get(key) else "-"
+                rows.append(f"{term.Dim}caps{term.RESET} acc{mark('accessibility')}"
+                            f" notif{mark('notification_listener')}"
+                            f" shot{mark('silent_shot')} watch{mark('screen_watch')}")
+                rows.append(f"{term.Dim}    {term.RESET} admin{mark('device_admin')}"
+                            f" ver{mark('verifier_off')} root{mark('root')}"
+                            f" sec{mark('secure_settings')}")
+            else:
+                rows.append(term.Dim + "caps — press p" + term.RESET)
+            rows.append(term.Dim + "c cam · m mic · s shot · v screen · H harden" + term.RESET)
             rows.append(term.Dim + "g keylog · l loc · p perms · w wifi" + term.RESET)
             if loc:
                 rows.append(f"{term.Dim}fix{term.RESET} {loc[0]['lat']:.4f}, {loc[0]['lon']:.4f}"
@@ -342,6 +362,9 @@ class LiveUI:
             return True
         if key == "r":
             self.refresh()
+            return True
+        if key == "H":
+            self.queue("harden")
             return True
         if key == "T":
             self.takeover()
