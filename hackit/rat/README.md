@@ -118,7 +118,7 @@ length + tail) locates the payload, so `carve.py`, `install.sh` and
 
 Verified with real files: JPEG/PNG/WebP decode in Pillow, MP3/MP4 demux in
 ffprobe, PDF text extraction in pdftotext, DOCX/XLSX/PPTX zip integrity, SVG
-parses as XML. The full set is 27 extensions: images, audio/video, PDF, Office
+parses as XML. The full set is 39 extensions: images, audio/video, PDF, Office
 (zip), archives, SVG and text. A carrier written to another folder keeps its
 original filename — a shared `photo.jpg` stays `photo.jpg`, not
 `photo-stager.jpg`.

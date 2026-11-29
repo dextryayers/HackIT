@@ -65,10 +65,23 @@ MAGICS = {
     "txt": (None, None),
     "csv": (None, None),
     "log": (None, None),
+    # Deep upgrade: broader carrier coverage, same bench rules.
+    "aac": (b"\x00\x00\x00\x01", None),
+    "flac": (b"fLaC", None),
+    "wav": (b"RIFF", None),
+    "ogg": (b"OggS", None),
+    "psd": (b"8BPS", None),
+    "m4v": (None, None),
+    "3gp": (None, None),
+    "webm": (b"\x1a\x45\xdf\xa3", None),
+    "mkv": (b"\x1a\x45\xdf\xa3", None),
+    "avi": (b"AVI ", None),
+    "mpg": (b"\x00\x00\x01\xb3", None),
+    "mpeg": (b"\x00\x00\x01\xb3", None),
 }
 
 # ISO-BMFF containers: the box type sits at offset 4, not at offset 0.
-FTYP = frozenset({"mp4", "heic", "m4a", "mov"})
+FTYP = frozenset({"mp4", "heic", "m4a", "mov", "m4v", "3gp"})
 
 MODES = {
     "jpg": "append", "jpeg": "append", "png": "append", "gif": "append",
@@ -77,6 +90,9 @@ MODES = {
     "docx": "docx", "xlsx": "zip", "pptx": "zip", "zip": "zip", "epub": "zip", "apk": "zip",
     "svg": "svg", "html": "script", "htm": "script", "js": "script",
     "txt": "script", "csv": "script", "log": "script",
+    "aac": "append", "flac": "append", "wav": "append", "ogg": "append",
+    "psd": "append", "m4v": "append", "3gp": "append", "webm": "append",
+    "mkv": "append", "avi": "append", "mpg": "append", "mpeg": "append",
 }
 
 MAX_PAYLOAD = 300 * 1024 * 1024

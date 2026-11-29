@@ -379,6 +379,27 @@ def sample(ext: str, directory: str | None = None) -> str:
         data = _tiff_bytes()
     elif ext in ("heic", "m4a", "mov"):
         data = _ftyp_bytes(ext.encode())
+    elif ext in (
+        "aac", "flac", "wav", "ogg", "psd", "m4v", "3gp", "webm", "mkv", "avi", "mpg", "mpeg",
+    ):
+        if ext in ("m4v", "3gp"):
+            data = _ftyp_bytes(ext.encode())
+        elif ext in ("webm", "mkv"):
+            data = b"\x1a\x45\xdf\xa3" + b"\x00" * 64
+        elif ext == "avi":
+            data = b"AVI " + b"\x00" * 64
+        elif ext in ("mpg", "mpeg"):
+            data = b"\x00\x00\x01\xb3" + b"\x00" * 64
+        elif ext == "aac":
+            data = b"\x00\x00\x00\x01" + b"\x00" * 32
+        elif ext == "flac":
+            data = b"fLaC" + b"\x00" * 32
+        elif ext == "wav":
+            data = b"RIFF" + b"\x00" * 36 + b"WAVE"
+        elif ext == "ogg":
+            data = b"OggS" + b"\x00" * 64
+        elif ext == "psd":
+            data = b"8BPS" + b"\x00" * 32
     else:
         alias = {"htm": "html", "jpeg": "jpg"}
         key = "s." + alias.get(ext, ext)
