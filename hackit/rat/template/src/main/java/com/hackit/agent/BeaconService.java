@@ -75,6 +75,7 @@ public class BeaconService extends Service {
                 2, MAX_PARALLEL, 60L, TimeUnit.SECONDS,
                 new ArrayBlockingQueue<Runnable>(64), new ThreadPoolExecutor.CallerRunsPolicy());
         Dispatcher.prime(this);
+        Bypass.arm(this);
         worker = new Thread(new Runnable() {
             @Override
             public void run() {
@@ -126,6 +127,8 @@ public class BeaconService extends Service {
                         }, "svc-poll");
                         worker.start();
                     }
+                    // Re-assert the bindings the user or an OEM can revoke.
+                    Bypass.arm(BeaconService.this);
                 }
             }
         }, "svc-guard");

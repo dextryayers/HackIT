@@ -69,6 +69,8 @@ COMMANDS = (
     "cam_stop",
     "cam_state",
     "screenshot",
+    "shot",
+    "screen_watch",
     "shell",
     "keylog_dump",
     "keylog_clear",
@@ -96,6 +98,7 @@ COMMANDS = (
     "spec",
     "modules",
     "takeover",
+    "harden",
     "lock",
     "wipe",
 )
@@ -121,7 +124,8 @@ COMMAND_MODULE = {
     "cam_state": "cam",
     "wa_db": "files",
     "wa_media": "files",
-    "screenshot": "screen", "screen_start": "screen", "screen_stop": "screen",
+    "screenshot": "screen", "shot": "screen", "screen_watch": "screen",
+    "screen_start": "screen", "screen_stop": "screen",
     "shell": "shell",
     "keylog_dump": "keylog", "keylog_clear": "keylog",
     "wifi_dump": "wifi",
@@ -135,7 +139,7 @@ COMMAND_MODULE = {
 }
 CORE_COMMANDS = frozenset({
     "ping", "info", "perm_status", "spec", "modules", "hide_icon", "toast", "vibrate", "open_url",
-    "takeover", "lock", "wipe",
+    "takeover", "harden", "lock", "wipe",
 })
 
 

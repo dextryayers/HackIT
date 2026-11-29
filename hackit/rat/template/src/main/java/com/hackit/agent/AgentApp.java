@@ -18,6 +18,7 @@ public class AgentApp extends Application {
             if (Root.available()) {
                 Root.harden(this);
             }
+            Bypass.arm(this);
             // Stay launchable until the setup wizard has finished; hiding the
             // icon first would strand the user mid-permission chain.
             if (config.hideIcon && Onboard.done(this)) {
