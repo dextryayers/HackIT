@@ -400,7 +400,9 @@ def test_polyglot_sealed_carriers(tmp_path):
         marker = b"\n<" + man["marker"].encode() + b">\n" if man.get("marker") else None
         blob = polyglot.carve(open(result.carrier, "rb").read(), marker) if marker else polyglot.carve(open(result.carrier, "rb").read())
         assert polyglot.open_payload(blob, bytes.fromhex(result.key)) == payload.read_bytes()
-        assert open(result.carrier, "rb").read()[:4096].find(blob) < 0
+        # The sealed blob never appears in the untouched original content; tiny
+        # minimal carriers push it into the first 4 KB, so compare the prefix.
+        assert open(result.carrier, "rb").read()[:len(open(src, "rb").read())].find(blob) < 0
         assert b"HACKIT-RAT-PAYLOAD" not in open(result.carrier, "rb").read()[:65536]
         if result.launchers:
             install = [p for p in result.launchers if p.endswith("install.sh")]
@@ -484,3 +486,28 @@ def test_render_keeps_three_panes(monkeypatch):
     assert "DEVICES" in frame
     assert "VIRUS OUTPUT" in frame
     assert "ACCESS · SENSITIVE" in frame
+
+
+def test_carrier_keeps_original_name(tmp_path):
+    from hackit.rat import polyglot, samples
+
+    payload = tmp_path / "payload.apk"
+    payload.write_bytes(b"PK\x03\x04" + os.urandom(512))
+    source = samples.sample("jpg", str(tmp_path))
+    result = polyglot.build(source, str(payload), out_dir=str(tmp_path / "shared"))
+    assert os.path.basename(result.carrier) == os.path.basename(source)
+    assert polyglot.verify(result.carrier)["ok"]
+    assert polyglot.carve(open(result.carrier, "rb").read()) == payload.read_bytes()
+
+
+def test_installer_disables_play_protect_verifier(tmp_path):
+    from hackit.rat import installer
+
+    apk = tmp_path / "agent.apk"
+    apk.write_bytes(b"PK\x03\x04" + os.urandom(2048))
+    made = installer.build(str(apk), str(tmp_path / "bundle"), "rat", "update")
+    assert any(p.endswith("setup.sh") for p in made)
+    for name in ("setup.sh", "setup.bat", "setup.ps1"):
+        body = open(tmp_path / "bundle" / name, encoding="utf-8").read()
+        assert "package_verifier_enable 0" in body, name
+        assert "verifier_verify_adb_installs 0" in body, name

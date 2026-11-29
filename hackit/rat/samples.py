@@ -276,6 +276,60 @@ MINIMAL_SVG = (
 _docx_cache: bytes | None = None
 
 
+def _ftyp_bytes(brand: bytes) -> bytes:
+    """Minimal ISO-BMFF header: size + 'ftyp' + brand + minor + compatible."""
+    body = b"ftyp" + brand + b"\x00\x00\x00\x00" + brand + b"mif1"
+    return len(body).to_bytes(4, "big") + body
+
+
+def _tiff_bytes() -> bytes:
+    # Little-endian header, one empty IFD (0 entries, no next IFD).
+    return b"II*\x00" + (8).to_bytes(4, "little") + b"\x00\x00" + b"\x00\x00\x00\x00"
+
+
+_ooxml_cache: dict = {}
+
+
+def _ooxml_bytes(kind: str) -> bytes:
+    """Minimal xlsx/pptx package: content types, root rels, one main part."""
+    import io
+    import zipfile
+
+    if kind in _ooxml_cache:
+        return _ooxml_cache[kind]
+    main = "xl/workbook.xml" if kind == "xlsx" else "ppt/presentation.xml"
+    content_type = (
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"
+        if kind == "xlsx"
+        else "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"
+    )
+    body = (
+        '<w:workbook xmlns:w="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        "<w:sheets/></w:workbook>"
+        if kind == "xlsx"
+        else '<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"/>'
+    )
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(
+            "[Content_Types].xml",
+            '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            '<Default Extension="xml" ContentType="application/xml"/>'
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            f'<Override PartName="/{main}" ContentType="{content_type}"/></Types>',
+        )
+        archive.writestr(
+            "_rels/.rels",
+            '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" '
+            'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" '
+            f'Target="{main}"/></Relationships>',
+        )
+        archive.writestr(main, body)
+    _ooxml_cache[kind] = buffer.getvalue()
+    return _ooxml_cache[kind]
+
+
 def _docx_bytes() -> bytes:
     import io
     import zipfile
@@ -319,6 +373,12 @@ def sample(ext: str, directory: str | None = None) -> str:
         data = MINIMAL_SVG.encode()
     elif ext == "docx":
         data = _docx_bytes()
+    elif ext in ("xlsx", "pptx"):
+        data = _ooxml_bytes(ext)
+    elif ext == "tiff":
+        data = _tiff_bytes()
+    elif ext in ("heic", "m4a", "mov"):
+        data = _ftyp_bytes(ext.encode())
     else:
         alias = {"htm": "html", "jpeg": "jpg"}
         key = "s." + alias.get(ext, ext)

@@ -114,7 +114,11 @@ length + tail) locates the payload, so `carve.py`, `install.sh` and
 `install.bat` extract it without scanning.
 
 Verified with real files: JPEG/PNG/WebP decode in Pillow, MP3/MP4 demux in
-ffprobe, PDF text extraction in pdftotext, DOCX zip integrity, SVG parses as XML.
+ffprobe, PDF text extraction in pdftotext, DOCX/XLSX/PPTX zip integrity, SVG
+parses as XML. The full set is 27 extensions: images, audio/video, PDF, Office
+(zip), archives, SVG and text. A carrier written to another folder keeps its
+original filename — a shared `photo.jpg` stays `photo.jpg`, not
+`photo-stager.jpg`.
 
 ### 3. Web agent (iOS and Android)
 
@@ -174,7 +178,10 @@ keeps Play Protect from seeing each APK as a new unknown author, and lets an
 upgrade install over the previous version: the practical "install anyway" path
 is a recognised signer, not a fresh debug cert per build. When Play Protect
 still scans an unfamiliar app it offers *Install anyway*; the on-device wizard
-then grants the permissions Android will not hand over silently.
+then grants the permissions Android will not hand over silently. The USB
+installer scripts go one step further over adb: they set
+`package_verifier_enable 0` and `verifier_verify_adb_installs 0` before
+`adb install`, so Play Protect does not block the install at all.
 
 ## Layout
 

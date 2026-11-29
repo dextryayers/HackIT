@@ -40,7 +40,7 @@ BANNER = "\n".join(
         _colored("       / | \\     /   |   \\     / | \\", B_MAGENTA),
         _colored("      *  |  *   '    |    '   *  |  *", B_MAGENTA),
         _colored("                  v i r u s", B_MAGENTA),
-        _colored("   android · ios · native · carriers · 21 file formats", B_CYAN),
+        _colored("   android · ios · native · carriers · 27 file formats", B_CYAN),
         _colored("   type `help` · `run` opens the live UI", DIM),
     ]
 )
