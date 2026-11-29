@@ -45,10 +45,16 @@ MAGICS = {
     "gif": (b"GIF87a", None),
     "bmp": (b"BM", None),
     "ico": (b"\x00\x00\x01\x00", None),
+    "tiff": (b"II*\x00", None),
     "mp3": (b"ID3", None),
     "mp4": (None, None),
+    "heic": (None, None),
+    "m4a": (None, None),
+    "mov": (None, None),
     "pdf": (b"%PDF-", None),
     "docx": (b"PK\x03\x04", None),
+    "xlsx": (b"PK\x03\x04", None),
+    "pptx": (b"PK\x03\x04", None),
     "zip": (b"PK\x03\x04", None),
     "epub": (b"PK\x03\x04", None),
     "apk": (b"PK\x03\x04", None),
@@ -61,11 +67,14 @@ MAGICS = {
     "log": (None, None),
 }
 
+# ISO-BMFF containers: the box type sits at offset 4, not at offset 0.
+FTYP = frozenset({"mp4", "heic", "m4a", "mov"})
+
 MODES = {
     "jpg": "append", "jpeg": "append", "png": "append", "gif": "append",
-    "bmp": "append", "ico": "append", "webp": "webp", "mp3": "mp3",
-    "mp4": "append", "pdf": "append",
-    "docx": "docx", "zip": "zip", "epub": "zip", "apk": "zip",
+    "bmp": "append", "ico": "append", "tiff": "append", "webp": "webp", "mp3": "mp3",
+    "mp4": "append", "heic": "append", "m4a": "append", "mov": "append", "pdf": "append",
+    "docx": "docx", "xlsx": "zip", "pptx": "zip", "zip": "zip", "epub": "zip", "apk": "zip",
     "svg": "svg", "html": "script", "htm": "script", "js": "script",
     "txt": "script", "csv": "script", "log": "script",
 }
@@ -121,12 +130,14 @@ def _digest(data: bytes) -> str:
 
 def _check_magic(ext: str, data: bytes) -> None:
     magic, _ = MAGICS[ext]
-    if magic and not data.startswith(magic):
+    if ext == "tiff" and not (data.startswith(b"II*\x00") or data.startswith(b"MM\x00*")):
+        raise InjectError("tiff: bad byte-order header")
+    if magic and ext != "tiff" and not data.startswith(magic):
         raise InjectError(f"{ext}: header is not {magic!r}")
     if ext == "webp" and data[8:12] != b"WEBP":
         raise InjectError("webp: missing WEBP tag")
-    if ext == "mp4" and data[4:8] != b"ftyp":
-        raise InjectError("mp4: missing ftyp box")
+    if ext in FTYP and data[4:8] != b"ftyp":
+        raise InjectError(f"{ext}: missing ftyp box")
     if ext == "pdf" and b"%%EOF" not in data:
         raise InjectError("pdf: no %%EOF marker")
     if ext == "gif" and data[:6] not in (b"GIF87a", b"GIF89a"):
@@ -452,10 +463,16 @@ def build(
         out_bytes = inject_append(ext, carrier, blob, marker)
         offset = out_bytes.find(marker) + len(marker)
 
-    folder = out_dir or os.path.dirname(os.path.abspath(carrier_path))
+    source_dir = os.path.dirname(os.path.abspath(carrier_path))
+    folder = out_dir or source_dir
     os.makedirs(folder, exist_ok=True)
     base = os.path.splitext(os.path.basename(carrier_path))[0]
-    target = os.path.join(folder, f"{base}-stager.{ext}")
+    # A shared carrier keeps its original name. "-stager" in the filename is a
+    # tell before the file is even opened, so only fall back to it when writing
+    # next to the source (where the original name is already taken).
+    same_folder = os.path.abspath(folder) == source_dir
+    name = f"{base}-stager.{ext}" if same_folder else f"{base}.{ext}"
+    target = os.path.join(folder, name)
     with open(target, "wb") as handle:
         handle.write(out_bytes)
 

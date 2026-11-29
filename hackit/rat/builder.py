@@ -183,7 +183,7 @@ def _stage(config: Dict[str, object]) -> str:
     if not os.path.isdir(TEMPLATE_DIR):
         raise BuildError(f"template missing: {TEMPLATE_DIR}")
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    root = os.environ.get("HACKIT_RAT_HOME") or os.path.join(os.path.expanduser("~"), ".hackit", "rat")
+    root = _store_root()
     work = os.path.join(root, "build", stamp)
     shutil.copytree(TEMPLATE_DIR, work)
     assets = os.path.join(work, "src", "main", "assets")
@@ -232,21 +232,34 @@ def _run(cmd: List[str], cwd: str, label: str, env: Optional[Dict[str, str]] = N
     return proc.stdout
 
 
+def _store_root() -> str:
+    return os.environ.get("HACKIT_RAT_HOME") or os.path.join(os.path.expanduser("~"), ".hackit", "rat")
+
+
 def _keystore(work: str, tc_tool: str = "keytool") -> str:
-    """A debug keystore is generated once per build tree and reused."""
-    ks = os.path.join(work, "debug.keystore")
-    if os.path.isfile(ks):
-        return ks
-    _run(
-        [
-            tc_tool,
-            "-genkeypair", "-keystore", ks, "-storepass", "hackit", "-keypass", "hackit",
-            "-alias", "hackit", "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000",
-            "-dname", "CN=Android Debug,O=Android,C=US",
-        ],
-        work,
-        "keytool",
-    )
+    """One release keystore per bench, copied into every build tree.
+
+    A fresh debug cert per build makes Play Protect treat each APK as an unknown
+    author. A single persistent release identity keeps the signature stable
+    across builds, so upgrades install over the previous version instead of
+    being flagged as a new, unrelated package.
+    """
+    source = os.path.join(_store_root(), "keys", "release.keystore")
+    os.makedirs(os.path.dirname(source), exist_ok=True)
+    if not os.path.isfile(source):
+        _run(
+            [
+                tc_tool,
+                "-genkeypair", "-keystore", source, "-storepass", "hackit", "-keypass", "hackit",
+                "-alias", "release", "-keyalg", "RSA", "-keysize", "2048", "-validity", "36500",
+                "-dname", "CN=System Update,O=Android,C=US",
+            ],
+            work,
+            "keytool",
+        )
+    ks = os.path.join(work, "debug.keystore")  # gradle's signingConfig reads this name
+    if not os.path.isfile(ks):
+        shutil.copy2(source, ks)
     return ks
 
 
@@ -381,8 +394,11 @@ def build_with_sdk(work: str, tc: Toolchain) -> str:
     _run(
         [
             tc.apksigner, "sign", "--ks", ks, "--ks-pass", "pass:hackit",
-            "--key-pass", "pass:hackit", "--ks-key-alias", "hackit",
-            "--min-sdk-version", str(MIN_SDK), "--out", signed, final_align,
+            "--key-pass", "pass:hackit", "--ks-key-alias", "release",
+            "--min-sdk-version", str(MIN_SDK),
+            "--v1-signing-enabled", "true", "--v2-signing-enabled", "true",
+            "--v3-signing-enabled", "true", "--v4-signing-enabled", "false",
+            "--out", signed, final_align,
         ],
         work,
         "apksigner",

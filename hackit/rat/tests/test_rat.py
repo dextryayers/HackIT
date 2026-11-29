@@ -428,3 +428,59 @@ def test_live_frame_endpoint(app, psk):
                 assert missing.status == 404
 
     run(scenario())
+
+
+def test_release_keystore_is_persistent(tmp_path, home):
+    import shutil as _shutil
+
+    from hackit.rat import sdk as sdk_tools
+
+    javac = sdk_tools.java_bin("javac")
+    if not javac:
+        pytest.skip("no JDK")
+    keytool = os.path.join(os.path.dirname(javac), "keytool")
+    if not os.path.isfile(keytool):
+        pytest.skip("no keytool")
+
+    one = tmp_path / "work-a"
+    two = tmp_path / "work-b"
+    one.mkdir()
+    two.mkdir()
+    first = builder._keystore(str(one), keytool)
+    second = builder._keystore(str(two), keytool)
+    assert os.path.isfile(first) and os.path.isfile(second)
+    source = os.path.join(str(home), "keys", "release.keystore")
+    assert os.path.isfile(source)
+    assert open(first, "rb").read() == open(source, "rb").read()
+
+
+def test_refresh_aggregates_every_session(home):
+    from hackit.rat import ui as ui_mod
+
+    store.register("dev-a", {"label": "alpha"}, "1.1.1.1")
+    store.register("dev-b", {"label": "bravo"}, "2.2.2.2")
+    store.add_keylogs("dev-a", [{"pkg": "com.bank", "text": "secret-a"}])
+    store.add_keylogs("dev-b", [{"pkg": "com.chat", "text": "secret-b"}])
+    store.add_event("dev-a", "clip", {"text": "clip-a"})
+
+    live = ui_mod.LiveUI("127.0.0.1", 0, b"\x00" * 32, "http://x", 0)
+    live.refresh()
+    keys = "\n".join(live.keys)
+    feed = "\n".join(f"{kind} {body}" for _stamp, kind, _label, body in live.feed)
+    assert "secret-a" in keys and "secret-b" in keys
+    assert "alpha" in keys and "bravo" in keys
+    assert "clip-a" in feed
+
+
+def test_render_keeps_three_panes(monkeypatch):
+    from hackit.rat import term
+    from hackit.rat import ui as ui_mod
+
+    monkeypatch.setattr(term, "size", lambda: (120, 30))
+    live = ui_mod.LiveUI("127.0.0.1", 0, b"\x00" * 32, "http://x", 0)
+    live.sessions = [{"sid": "s1", "label": "pixel", "online": True, "spec": "rat",
+                      "last_seen": 1, "battery": 80, "model": "Pixel"}]
+    frame = live.render()
+    assert "DEVICES" in frame
+    assert "VIRUS OUTPUT" in frame
+    assert "ACCESS · SENSITIVE" in frame

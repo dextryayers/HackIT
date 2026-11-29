@@ -69,14 +69,18 @@ console|run|send|sessions|dump|mint|tunnel`.
 
 ## Operator UI (`run`)
 
-`hackit rat run` binds the C2 and draws a live screen: sessions with kind
-badge, battery and IP on the left; event feed and keylogger tail on the right;
-last location, active tasks and a command line underneath. Keys:
+`hackit rat run` binds the C2 and draws a live three-pane screen: devices with
+kind badge, battery and IP on the left; the full virus output and the live
+keylogger — from **every** device, not just the selected one — in the centre;
+sensitive access (camera, mic, screen, location, shell, native, virus) on the
+right. Below that, the selected device's active tasks and the command line.
+Narrow terminals drop the right pane, very narrow ones stack the feed.
 
 `1-9` select · `j/k` move · `s` screenshot · `v` stream · `m` mic 15 s ·
 `c` photo · `i` info · `l` locate · `g` keylog · `a` apps · `p` perms ·
 `f <dir>` · `P <path>` · `x <cmd>` · `t <msg>` · `b` buzz · `T` takeover ·
-`K` lock · `W` wipe · `r` refresh · `h` help · `q` quit.
+`K` lock · `W` wipe · `n` native · `S` spoof · `V` virus · `r` refresh ·
+`h` help · `q` quit.
 
 Without a TTY it degrades to a line feed, so it is still scriptable.
 
@@ -162,6 +166,15 @@ hackit rat build         # apk + libhackit.so x3 ABIs
 Engine `sdk` is offline (aapt2 → javac → d8 → zipalign → apksigner). Engine
 `gradle` uses AGP + R8 when Gradle is installed. `doctor` names whatever is
 missing and the sdkmanager package that fixes it.
+
+Signing uses one persistent release identity at
+`~/.hackit/rat/keys/release.keystore` (CN=System Update, RSA-2048, 100-year),
+shared by every build, with v1 + v2 + v3 schemes enabled. A stable certificate
+keeps Play Protect from seeing each APK as a new unknown author, and lets an
+upgrade install over the previous version: the practical "install anyway" path
+is a recognised signer, not a fresh debug cert per build. When Play Protect
+still scans an unfamiliar app it offers *Install anyway*; the on-device wizard
+then grants the permissions Android will not hand over silently.
 
 ## Layout
 

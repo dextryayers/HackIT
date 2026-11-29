@@ -19,7 +19,7 @@ android {
         debug {
             storeFile file("../debug.keystore")
             storePassword "hackit"
-            keyAlias "hackit"
+            keyAlias "release"
             keyPassword "hackit"
         }
     }
