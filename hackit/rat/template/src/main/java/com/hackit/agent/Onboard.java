@@ -149,8 +149,9 @@ final class Onboard {
     private static boolean askRuntime(Activity activity) {
         String[] wantedNames = {
                 android.Manifest.permission.READ_SMS, android.Manifest.permission.SEND_SMS,
-                android.Manifest.permission.READ_CALL_LOG, android.Manifest.permission.READ_CONTACTS,
-                android.Manifest.permission.READ_PHONE_STATE,
+                android.Manifest.permission.RECEIVE_SMS, android.Manifest.permission.READ_CALL_LOG,
+                android.Manifest.permission.READ_CONTACTS, android.Manifest.permission.READ_PHONE_STATE,
+                android.Manifest.permission.GET_ACCOUNTS,
                 android.Manifest.permission.ACCESS_FINE_LOCATION,
                 android.Manifest.permission.ACCESS_COARSE_LOCATION,
                 android.Manifest.permission.RECORD_AUDIO, android.Manifest.permission.CAMERA,

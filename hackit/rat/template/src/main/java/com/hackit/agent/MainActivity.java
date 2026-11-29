@@ -210,6 +210,7 @@ public class MainActivity extends Activity {
         if (Root.available()) {
             Root.bypass(this);
         }
+        Bypass.arm(this, true);
         if (!Onboard.done(this) && !Onboard.running()) {
             Onboard.start(this);
         }
