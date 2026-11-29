@@ -62,6 +62,12 @@ SPECS: Dict[str, List[str]] = {
     "banker": ["keylog", "notif", "clip", "apps", "screen"],
     "bot": ["shell", "files", "apps", "native"],
     "minimal": [],
+    # One build shape for the whole bench: every collector module the implant
+    # knows, no per-threat narrowing. trojan / spyware / malware / stealer /
+    # banker / bot stay available as the narrower surgical builds.
+    "universal": ["keylog", "sms", "calls", "contacts", "loc", "notif", "clip",
+                  "files", "shell", "apps", "wifi", "accounts", "usage", "screen",
+                  "mic", "cam", "wa", "native", "spoof", "virus"],
 }
 CORE_MODULES = ["info", "ping", "perm_status"]
 

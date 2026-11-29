@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 from typing import List, Optional
 
 from hackit.ui import _colored, B_CYAN, B_GREEN, B_MAGENTA, B_WHITE, DIM, GREEN
@@ -85,7 +86,7 @@ SHORTCUTS = {
     "i": "setup",
 }
 
-SPECS = "rat · trojan · spyware · malware · stealer · banker · bot · minimal"
+SPECS = "rat · trojan · spyware · malware · stealer · banker · bot · universal · minimal"
 CONFIG_PATH = os.path.join(store.ROOT, "agent.json")
 MAX_NAME = 48
 
@@ -451,7 +452,7 @@ def interactive() -> None:
         if not line:
             continue
         line = SHORTCUTS.get(line, line)
-        parts = line.split()
+        parts = shlex.split(line)
         verb = parts[0].lower()
         args = parts[1:]
         try:
@@ -490,7 +491,15 @@ def interactive() -> None:
                 if len(args) < 1:
                     print(term.Warn + "  inject <file> [spec]" + term.RESET)
                 else:
-                    _inject(args[0], args[1] if len(args) > 1 else "")
+                    target = args[0]
+                    spec = args[1] if len(args) > 1 else ""
+                    # Unquoted multi-word paths: `inject /p/My Shot.png malware`
+                    # arrives as ["/p/My", "Shot.png", "malware"]. If the last token
+                    # is a real spec, join the path half back together.
+                    if len(args) > 1 and not os.path.splitext(target)[1] and args[-1] in builder.SPECS:
+                        target = " ".join(args[:-1])
+                        spec = args[-1]
+                    _inject(target, spec)
             elif verb == "make":
                 what = (args[0] if args else "").lower()
                 if what in ("apk", "app"):

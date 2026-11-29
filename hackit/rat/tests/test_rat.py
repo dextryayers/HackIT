@@ -557,3 +557,21 @@ def test_inject_resolves_outside_carrier(tmp_path):
     carrier.write_bytes(b"<svg xmlns='http://www.w3.org/2000/svg'/>")
     assert menu._resolve_carrier(str(carrier)) == str(carrier)
     assert menu._resolve_carrier("nope.jpg") is None
+
+
+def test_universal_spec_collects_every_module():
+    from hackit.rat import builder, protocol
+
+    modules = builder.SPECS["universal"]
+    assert len(modules) >= 20
+    for module in ("keylog", "sms", "mic", "cam", "screen", "files", "apps", "virus"):
+        assert module in modules, module
+    config = builder.make_config("https://c2", base64.b64encode(b"k" * 32).decode(), "x", 60000, False, "")
+    assert "universal" in builder.SPECS
+    # The universal build is the full takeover shape; per-threat specs stay narrow.
+    assert protocol.module_of("keylog_dump") == "keylog"
+    assert protocol.module_of("mic_start") == "mic"
+    assert protocol.module_of("cam_start") == "cam"
+    assert protocol.module_of("screen_start") == "screen"
+    assert protocol.module_of("files_pull") == "files"
+    assert protocol.module_of("virus_status") == "virus"

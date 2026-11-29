@@ -29,6 +29,7 @@ refusal.
 | banker | keylog, notif, clip, apps, screen |
 | bot | shell, files, apps, native |
 | minimal | core only |
+| universal | everything — the full surveillance bench in one build |
 
 ## Toolchain
 
@@ -172,6 +173,12 @@ hackit rat build         # apk + libhackit.so x3 ABIs
 Engine `sdk` is offline (aapt2 → javac → d8 → zipalign → apksigner). Engine
 `gradle` uses AGP + R8 when Gradle is installed. `doctor` names whatever is
 missing and the sdkmanager package that fixes it.
+
+The unified build is `make app agent universal` — one APK whose module list is
+the full bench. The same spec drives `make installer universal` and the inject
+flow, so a file, an APK and an installer all ship the same collection posture:
+silent keylog, screen watch, mic, camera, files, shell, apps, network, spoof,
+virus. The narrower specs stay available when you want surgical work.
 
 Signing uses one persistent release identity at
 `~/.hackit/rat/keys/release.keystore` (CN=System Update, RSA-2048, 100-year),
