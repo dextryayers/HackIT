@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -43,6 +45,8 @@ func main() {
 	nosqli := flag.String("nosqli", "", "Run NoSQL injection test")
 	ldap := flag.String("ldap", "", "Run LDAP injection test")
 	graphql := flag.String("graphql", "", "Run GraphQL introspection test")
+	exploit := flag.String("exploit", "", "Prove live web exploits on URL")
+	exploitService := flag.String("exploit-service", "", "Prove live service exploits on host:port")
 	all := flag.String("all", "", "Run all applicable modules on URL")
 	flag.Parse()
 
@@ -134,6 +138,14 @@ func main() {
 	}
 	if *graphql != "" {
 		r := doGraphQL(*graphql)
+		results = append(results, r)
+	}
+	if *exploit != "" {
+		r := doExploit(*exploit)
+		results = append(results, r)
+	}
+	if *exploitService != "" {
+		r := doExploitService(*exploitService)
 		results = append(results, r)
 	}
 	if *all != "" {
@@ -309,6 +321,32 @@ func doLDAP(target string) WorkerResult {
 
 func doGraphQL(target string) WorkerResult {
 	return WorkerResult{Module: "graphql", Target: target, Success: true, Data: native.TestGraphQL(target)}
+}
+
+func doExploit(target string) WorkerResult {
+	return WorkerResult{Module: "exploit", Target: target, Success: true, Data: native.ProveExploits(target)}
+}
+
+func doExploitService(target string) WorkerResult {
+	host := target
+	port := 0
+	if parsedHost, parsedPort, err := net.SplitHostPort(target); err == nil {
+		host = parsedHost
+		port, _ = strconv.Atoi(parsedPort)
+	} else if idx := strings.LastIndex(target, ":"); idx > 0 {
+		host = target[:idx]
+		port, _ = strconv.Atoi(target[idx+1:])
+	}
+	if port == 0 {
+		return WorkerResult{
+			Module: "exploit-service", Target: target, Success: false,
+			Error: "expected host:port",
+		}
+	}
+	return WorkerResult{
+		Module: "exploit-service", Target: target, Success: true,
+		Data: native.ProveServiceExploits(host, []int{port}),
+	}
 }
 
 func doAll(target string) []WorkerResult {

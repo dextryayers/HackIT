@@ -12,4 +12,4 @@ if __name__ == '__main__':
     cli_entry()
 
 
-#  opencode -s ses_df4a64d27ffepXS3gZ0IIDqXcS
+#  opencode -s ses_dd90d209fffe3r6ipmFZCREOWQ

@@ -21,6 +21,7 @@ from urllib.parse import parse_qsl, urlencode, urljoin, urlparse, urlunparse
 
 import requests
 
+from . import waf_evasion
 from .textutils import strip_control
 
 # ---------------------------------------------------------------------------
@@ -566,6 +567,10 @@ class ProbeResult:
     elapsed_ms: int = 0
     reflected: bool = False
     error_signature: str = ""
+    waf: str = ""
+    blocked: bool = False
+    evasion: str = ""
+    attempts: int = 0
     detail: Dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
@@ -580,6 +585,10 @@ class ProbeResult:
             "elapsed_ms": self.elapsed_ms,
             "reflected": self.reflected,
             "error_signature": self.error_signature,
+            "waf": self.waf,
+            "blocked": self.blocked,
+            "evasion": self.evasion,
+            "attempts": self.attempts,
             "detail": self.detail,
         }
 
@@ -594,11 +603,12 @@ def _baseline(target: str, parameter: str, timeout: float,
             "url": response.url,
             "location": response.headers.get("Location", ""),
             "content_type": response.headers.get("Content-Type", ""),
+            "headers": dict(response.headers),
         }
     except Exception:
         return {
             "status": 0, "body": "", "url": target, "location": "",
-            "content_type": "",
+            "content_type": "", "headers": {},
         }
 
 
@@ -609,12 +619,15 @@ def _url_host(value: str) -> str:
         return ""
 
 
-def _replace_parameter(target: str, parameter: str, payload: str) -> str:
+def _replace_parameter(target: str, parameter: str, payload: str,
+                       preserve_encoding: bool = False) -> str:
     """Return ``target`` with ``parameter`` set to ``payload``.
 
     Appending a second copy of the parameter (the previous behaviour) meant
     many servers simply read the first, original value and the probe never
-    reached the injection point.
+    reached the injection point.  ``preserve_encoding`` keeps percent escapes
+    intact so an evasion variant such as ``..%2f`` is not double-encoded by
+    the client before the WAF sees it.
     """
     parts = urlparse(target)
     query = [
@@ -623,53 +636,63 @@ def _replace_parameter(target: str, parameter: str, payload: str) -> str:
         if key != parameter
     ]
     query.append((parameter, payload))
+    encoded = urlencode(query, doseq=True, safe="%" if preserve_encoding else "")
     return urlunparse((
         parts.scheme,
         parts.netloc,
         parts.path,
         parts.params,
-        urlencode(query, doseq=True),
+        encoded,
         parts.fragment,
     ))
 
 
-def probe(target: str, vuln_type: str, payload: str, parameter: str = "",
-          method: str = "GET", timeout: float = 10.0,
-          headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
-    """Send one payload and compare the response with a baseline."""
-    vuln_type = normalize_type(vuln_type)
-    headers = headers or {}
-    # Open-redirect detection must inspect the Location header itself.  If we
-    # followed the redirect, requests would try to reach the attacker host and
-    # a DNS failure would hide a real finding (and make an unnecessary
-    # outbound request).
-    follow_redirects = vuln_type != "open_redirect"
-    baseline = _baseline(target, parameter, timeout, allow_redirects=follow_redirects)
-    baseline_status = int(baseline.get("status", 0))
-    baseline_body = str(baseline.get("body", ""))
-    baseline_lower = baseline_body.lower()
-
+def _attack_request(target: str, parameter: str, payload: str, method: str,
+                    headers: Dict[str, str], timeout: float,
+                    follow_redirects: bool, preserve_encoding: bool) -> Dict[str, Any]:
     url = target
-    data = None
+    data: Any = None
+    if parameter:
+        if method.upper() == "GET":
+            url = _replace_parameter(
+                target, parameter, payload, preserve_encoding=preserve_encoding,
+            )
+        elif preserve_encoding:
+            # Keep the variant's percent escapes on form-encoded POST bodies.
+            data = urlencode({parameter: payload}, safe="%")
+        else:
+            data = {parameter: payload}
     try:
-        if parameter:
-            if method.upper() == "GET":
-                url = _replace_parameter(target, parameter, payload)
-            else:
-                data = {parameter: payload}
         started = time.time()
         response = requests.request(
             method.upper(), url, data=data, headers=headers, timeout=timeout,
             allow_redirects=follow_redirects,
         )
         elapsed_ms = int((time.time() - started) * 1000)
-        body = response.text[:200000]
-        content_type = response.headers.get("Content-Type", "").lower()
+        return {
+            "status": response.status_code,
+            "body": response.text[:200000],
+            "content_type": response.headers.get("Content-Type", "").lower(),
+            "location": response.headers.get("Location", ""),
+            "headers": dict(response.headers),
+            "url": response.url,
+            "elapsed_ms": elapsed_ms,
+        }
     except Exception as exc:  # noqa: BLE001
-        return ProbeResult(
-            target=target, parameter=parameter, payload=payload, vulnerable=False,
-            evidence=f"request failed: {exc}", detail={"error": str(exc)},
-        ).to_dict()
+        return {"error": str(exc), "status": 0, "body": "",
+                "content_type": "", "location": "", "headers": {},
+                "url": url, "elapsed_ms": 0}
+
+
+def _classify_response(vuln_type: str, payload: str, target: str, parameter: str,
+                       response: Dict[str, Any], baseline: Dict[str, Any],
+                       baseline_status: int, baseline_body: str,
+                       baseline_lower: str) -> ProbeResult:
+    body = str(response.get("body", ""))
+    status_code = int(response.get("status", 0) or 0)
+    elapsed_ms = int(response.get("elapsed_ms", 0) or 0)
+    content_type = str(response.get("content_type", ""))
+    response_url = str(response.get("url", target))
 
     reflected = payload in body
     signature = ""
@@ -685,18 +708,21 @@ def probe(target: str, vuln_type: str, payload: str, parameter: str = "",
         signature = marker
         break
 
-    time_based = any(token in payload.lower() for token in ("sleep(", "pg_sleep", "waitfor delay"))
+    time_based = any(
+        token in payload.lower()
+        for token in ("sleep(", "pg_sleep", "waitfor delay")
+    )
     delay_signal = time_based and elapsed_ms >= 4500
-    status_signal = response.status_code >= 500 and baseline_status < 500
+    status_signal = status_code >= 500 and baseline_status < 500
     length_delta = abs(len(body) - len(baseline_body))
     length_signal = bool(baseline_body) and length_delta > max(512, len(baseline_body) * 0.35)
     target_host = _url_host(target)
-    location = str(response.headers.get("Location", "") or "").strip()
+    location = str(response.get("location", "") or "").strip()
     if location:
         # Browsers normalise backslashes, so ``/\evil.example`` is treated
         # like ``//evil.example`` by several clients.
         location = location.replace("\\", "/")
-    resolved_location = urljoin(url, location) if location else ""
+    resolved_location = urljoin(response_url, location) if location else ""
     baseline_location = str(baseline.get("location", "") or "").strip().replace("\\", "/")
     resolved_baseline = urljoin(target, baseline_location) if baseline_location else ""
     location_host = _url_host(resolved_location)
@@ -719,7 +745,7 @@ def probe(target: str, vuln_type: str, payload: str, parameter: str = "",
     if delay_signal:
         signals.append(f"time delay {elapsed_ms}ms")
     if status_signal:
-        signals.append(f"status {baseline_status}->{response.status_code}")
+        signals.append(f"status {baseline_status}->{status_code}")
     if length_signal and not reflection_signal:
         signals.append(f"response length delta {length_delta}")
     if redirect_signal:
@@ -730,15 +756,13 @@ def probe(target: str, vuln_type: str, payload: str, parameter: str = "",
     if vuln_type in ("sqli", "nosqli", "ldap", "xxe", "lfi", "cmdi") and status_signal:
         # A 500 alone is ambiguous; it only supports an existing signature.
         strong = bool(signature or delay_signal)
-    vulnerable = strong
-    evidence = "; ".join(signals) if signals else "no differential signal"
     return ProbeResult(
         target=target,
         parameter=parameter,
         payload=payload,
-        vulnerable=vulnerable,
-        evidence=evidence,
-        status_code=response.status_code,
+        vulnerable=strong,
+        evidence="; ".join(signals) if signals else "no differential signal",
+        status_code=status_code,
         baseline_status=baseline_status,
         elapsed_ms=elapsed_ms,
         reflected=reflected,
@@ -747,15 +771,116 @@ def probe(target: str, vuln_type: str, payload: str, parameter: str = "",
             "length_delta": length_delta,
             "redirected_to": resolved_location if redirect_signal else "",
         },
-    ).to_dict()
+    )
+
+
+def probe(target: str, vuln_type: str, payload: str, parameter: str = "",
+          method: str = "GET", timeout: float = 10.0,
+          headers: Optional[Dict[str, str]] = None,
+          evade: bool | str = "auto", waf: str = "") -> Dict[str, Any]:
+    """Send one payload and compare the response with a baseline.
+
+    ``evade="auto"`` tries bounded WAF transformations when the edge blocks
+    the original request or a WAF is fingerprinted.  A transformation only
+    becomes a finding after the same differential checks pass.
+    """
+    vuln_type = normalize_type(vuln_type)
+    headers = headers or {}
+    # Open-redirect detection must inspect the Location header itself.  If we
+    # followed the redirect, requests would try to reach the attacker host and
+    # a DNS failure would hide a real finding (and make an unnecessary
+    # outbound request).
+    follow_redirects = vuln_type != "open_redirect"
+    baseline = _baseline(target, parameter, timeout, allow_redirects=follow_redirects)
+    baseline_status = int(baseline.get("status", 0))
+    baseline_body = str(baseline.get("body", ""))
+    baseline_lower = baseline_body.lower()
+    detected_waf = str(waf or waf_evasion.detect_waf(
+        baseline.get("headers", {}), baseline_body,
+    )).strip()
+
+    response = _attack_request(
+        target, parameter, payload, method, headers, timeout,
+        follow_redirects, preserve_encoding=False,
+    )
+    if response.get("error"):
+        return ProbeResult(
+            target=target, parameter=parameter, payload=payload, vulnerable=False,
+            evidence=f"request failed: {response['error']}",
+            waf=detected_waf, attempts=1,
+            detail={"error": str(response["error"])},
+        ).to_dict()
+
+    result = _classify_response(
+        vuln_type, payload, target, parameter, response, baseline,
+        baseline_status, baseline_body, baseline_lower,
+    )
+    result.waf = detected_waf
+    result.attempts = 1
+    result.blocked = waf_evasion.is_blocked(
+        result.status_code, str(response.get("body", "")),
+        response.get("headers", {}), baseline_status,
+    )
+    if result.vulnerable or evade is False:
+        return result.to_dict()
+
+    # Evasion is expensive.  Try it only when there is evidence of an edge
+    # block, an explicitly requested evasion run, or a fingerprinted WAF.
+    if not (evade is True or result.blocked or detected_waf):
+        return result.to_dict()
+
+    try:
+        max_variants = max(0, int(os.environ.get("HACKIT_WAF_VARIANTS", "8")))
+    except ValueError:
+        max_variants = 8
+
+    for name, variant in waf_evasion.variants(payload, vuln_type):
+        if name == "identity" or result.attempts > max_variants:
+            continue
+        variant_response = _attack_request(
+            target, parameter, variant, method, headers, timeout,
+            follow_redirects, preserve_encoding=True,
+        )
+        result.attempts += 1
+        if variant_response.get("error"):
+            continue
+        candidate = _classify_response(
+            vuln_type, variant, target, parameter, variant_response, baseline,
+            baseline_status, baseline_body, baseline_lower,
+        )
+        candidate.waf = detected_waf
+        candidate.attempts = result.attempts
+        candidate.blocked = waf_evasion.is_blocked(
+            candidate.status_code, str(variant_response.get("body", "")),
+            variant_response.get("headers", {}), baseline_status,
+        )
+        if candidate.vulnerable:
+            candidate.evasion = name
+            candidate.evidence = f"WAF bypass via {name}: {candidate.evidence}"
+            candidate.detail["waf"] = detected_waf
+            candidate.detail["edge_blocked_original"] = result.blocked
+            return candidate.to_dict()
+        if result.blocked and not candidate.blocked:
+            # The edge accepted this encoding, but the application still did
+            # not prove the vulnerability.  Record the edge bypass without
+            # promoting it to a finding.
+            result.detail["edge_bypass"] = name
+            result.detail["edge_bypass_status"] = candidate.status_code
+            break
+
+    return result.to_dict()
 
 
 def probe_many(target: str, vuln_type: str, payloads: Iterable[str], parameter: str = "",
                method: str = "GET", timeout: float = 10.0, delay: float = 0.25,
-               on_result: Optional[Callable[[Dict[str, Any]], None]] = None) -> List[Dict[str, Any]]:
+               on_result: Optional[Callable[[Dict[str, Any]], None]] = None,
+               evade: bool | str = "auto", waf: str = "") -> List[Dict[str, Any]]:
     results = []
     for payload in payloads:
-        result = probe(target, vuln_type, payload, parameter=parameter, method=method, timeout=timeout)
+        result = probe(
+            target, vuln_type, payload, parameter=parameter, method=method,
+            timeout=timeout, evade=evade, waf=waf,
+        )
         results.append(result)
         if on_result:
             on_result(result)

@@ -10,6 +10,7 @@ import (
 type AttackResult struct {
 	Type       string `json:"type"`
 	Endpoint   string `json:"endpoint"`
+	Parameter  string `json:"parameter,omitempty"`
 	Payload    string `json:"payload"`
 	Success    bool   `json:"success"`
 	StatusCode int    `json:"status_code"`
@@ -76,6 +77,7 @@ func TestSSRF(baseURL string, params map[string]string) []AttackResult {
 			results = append(results, AttackResult{
 				Type:       "SSRF",
 				Endpoint:   baseURL,
+				Parameter:  param,
 				Payload:    payload,
 				Success:    true,
 				StatusCode: status,
@@ -139,6 +141,7 @@ func TestOpenRedirect(baseURL string, params map[string]string) []AttackResult {
 			results = append(results, AttackResult{
 				Type:       "Open Redirect",
 				Endpoint:   baseURL,
+				Parameter:  param,
 				Payload:    payload,
 				Success:    true,
 				StatusCode: status,
