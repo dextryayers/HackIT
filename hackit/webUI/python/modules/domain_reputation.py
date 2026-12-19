@@ -66,13 +66,13 @@ async def query_otx(domain: str, client: httpx.AsyncClient):
     except: pass
     return {}
 
-async def query_urlhaus(domain: str, client: httpx.AsyncClient):
+async def query_netapi(domain: str, client: httpx.AsyncClient):
     try:
-        resp = await safe_fetch(client, "https://urlhaus-api.abuse.ch/v1/host/",
-            data={"host": domain},
+        resp = await safe_fetch(client, "https://netapi.com/api-json/",
+            params={"method": "compromised-check", "value": domain},
             headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"},
-            timeout=15.0, method="POST")
-        if resp.status_code == 200:
+            timeout=15.0)
+        if resp is not None:
             return resp.json()
     except: pass
     return {}
@@ -164,7 +164,7 @@ async def crawl(target: str, client: httpx.AsyncClient):
     if blacklist_hits == 0:
         findings.append(make_finding(
             entity=f"Domain NOT listed on any tested blacklist (clean)",
-            type="Blacklist Status",
+            ftype="Blacklist Status",
             source="Domain Reputation",
             confidence="Medium",
             color="green",
@@ -177,7 +177,7 @@ async def crawl(target: str, client: httpx.AsyncClient):
     else:
         findings.append(make_finding(
             entity=f"Listed on {blacklist_hits}/{len(BL_CHECKERS)} blacklists: {', '.join(blacklist_details[:8])}",
-            type="Blacklist Summary",
+            ftype="Blacklist Summary",
             source="Domain Reputation",
             confidence="High",
             color="red",
@@ -192,7 +192,7 @@ async def crawl(target: str, client: httpx.AsyncClient):
         if pulses:
             findings.append(make_finding(
                 entity=f"AlienVault OTX: {len(pulses)} associated pulses",
-                type="Threat Intelligence (OTX)",
+                ftype="Threat Intelligence (OTX)",
                 source="AlienVault OTX",
                 confidence="Medium",
                 color="orange",
@@ -202,18 +202,18 @@ async def crawl(target: str, client: httpx.AsyncClient):
                 tags=["otx", "threat-intel"]
             ))
 
-    urlhaus = await query_urlhaus(domain, client)
-    if urlhaus and urlhaus.get("query_status") == "ok":
+    netapi = await query_netapi(domain, client)
+    if netapi.get("listed_now"):
         findings.append(make_finding(
-            entity=f"URLhaus: {urlhaus.get('url_count', 0)} malicious URLs, status={urlhaus.get('threat', '')}",
-            type="Threat Intelligence (URLhaus)",
-            source="URLhaus",
+            entity=f"NetAPI: in the compromised domain list ({netapi.get('threat_type') or 'listed'}), first seen {netapi.get('first_seen')}",
+            ftype="Threat Intelligence (NetAPI)",
+            source="NetAPI",
             confidence="High",
-            color="red" if urlhaus.get("threat") == "malware" else "orange",
+            color="red",
             threat_level="Elevated Risk",
-            status="Malicious" if urlhaus.get("threat") == "malware" else "Suspicious",
+            status="Malicious",
             resolution=domain,
-            tags=["urlhaus", "malware"]
+            tags=["netapi", "compromised"]
         ))
 
     phishtank = await query_phishtank(domain, client)
@@ -237,7 +237,7 @@ async def crawl(target: str, client: httpx.AsyncClient):
         if score > 0 or cats:
             findings.append(make_finding(
                 entity=f"IBM X-Force: score={score}, categories={', '.join(cats[:3])}",
-                type="Threat Intelligence (X-Force)",
+                ftype="Threat Intelligence (X-Force)",
                 source="IBM X-Force",
                 confidence="Medium",
                 color="orange" if score > 3 else "slate",
@@ -269,7 +269,7 @@ async def crawl(target: str, client: httpx.AsyncClient):
         if ab:
             findings.append(make_finding(
                 entity=f"AbuseIPDB: {ab.get('threat', '')} threat for {ip}",
-                type="IP Reputation (AbuseIPDB)",
+                ftype="IP Reputation (AbuseIPDB)",
                 source="AbuseIPDB",
                 confidence="Medium",
                 color="red",
@@ -285,7 +285,7 @@ async def crawl(target: str, client: httpx.AsyncClient):
     rep_threat = "Informational" if reputation_score >= 80 else "Standard Target" if reputation_score >= 50 else "Elevated Risk"
     findings.append(make_finding(
         entity=f"Reputation Score: {reputation_score}/100 ({'Low Risk' if reputation_score >= 80 else 'Medium Risk' if reputation_score >= 50 else 'High Risk'})",
-        type="Domain Reputation Score",
+        ftype="Domain Reputation Score",
         source="Domain Reputation",
         confidence="Medium",
         color=rep_color,
